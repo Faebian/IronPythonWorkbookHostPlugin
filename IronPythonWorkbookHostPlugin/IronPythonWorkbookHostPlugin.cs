@@ -27,7 +27,9 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using UnicornOne.Workbook;
+using UnicornOne.Abstractions.Workbook;
+using System.Linq;
+using System.Reflection;
 
 namespace IronPythonWorkbookHostPlugin
 {
@@ -97,7 +99,15 @@ namespace IronPythonWorkbookHostPlugin
 
             try
             {
-                _engine.ExecuteFile(_scriptPath, _scope);
+                // Can we check which System.Memory is available?
+                //ReportAssembly("System.Memory");
+                //ReportAssembly("System.Buffers");
+                //ReportAssembly("System.Numerics.Vectors");
+                //ReportAssembly("System.Runtime.CompilerServices.Unsafe");
+
+                _engine.ExecuteFile(_scriptPath, _scope);  // System.IO.FileLoadException: 'Could not load file or assembly 'System.Memory, Version=4.0.5.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51' or one of its dependencies. The located assembly's manifest definition does not match the assembly reference. (Exception from HRESULT: 0x80131040)'
+
+
 
                 // Optional metadata from script
                 TryGetStringVar("__name__", ref _name);
@@ -119,7 +129,64 @@ namespace IronPythonWorkbookHostPlugin
             }
             catch (Exception ex)
             {
-                _host.AppendLog("Python", "Error", $"Failed to load python script: {ex.Message}");
+                _host.AppendLog("Python", "Error", $"Failed to load python script: {ex}");
+            }
+        }
+
+        private void ReportAssembly(string simpleName)
+        {
+            try
+            {
+                var loaded = AppDomain.CurrentDomain
+                    .GetAssemblies()
+                    .FirstOrDefault(a =>
+                        string.Equals(a.GetName().Name, simpleName, StringComparison.OrdinalIgnoreCase));
+
+                if (loaded != null)
+                {
+                    _host.AppendLog(
+                        "Assembly",
+                        "Info",
+                        $"{simpleName} loaded: {loaded.FullName} | {loaded.Location}");
+                }
+                else
+                {
+                    _host.AppendLog(
+                        "Assembly",
+                        "Warning",
+                        $"{simpleName} not currently loaded.");
+                }
+
+                string pluginDir = Path.Combine(
+                    AppDomain.CurrentDomain.BaseDirectory,
+                    "Plugins",
+                    "Workbooks");
+
+                string candidate = Path.Combine(pluginDir, simpleName + ".dll");
+
+                if (File.Exists(candidate))
+                {
+                    var an = AssemblyName.GetAssemblyName(candidate);
+
+                    _host.AppendLog(
+                        "Assembly",
+                        "Info",
+                        $"{simpleName} candidate: {an.FullName} | {candidate}");
+                }
+                else
+                {
+                    _host.AppendLog(
+                        "Assembly",
+                        "Warning",
+                        $"{simpleName} candidate missing from {pluginDir}");
+                }
+            }
+            catch (Exception ex)
+            {
+                _host.AppendLog(
+                    "Assembly",
+                    "Error",
+                    $"{simpleName} check failed: {ex.Message}");
             }
         }
 
